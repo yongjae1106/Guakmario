@@ -1414,14 +1414,12 @@ static void DrawLivesHUD(const TCHAR* label, int lives)
     TextOut(g_memDC, 80, 40, life_print2, lstrlen(life_print2));
 }
 
-static void DrawPlayerHUD(const MarioRenderData& mario)
+static void DrawCoinHUD(int coins)
 {
-    DrawLivesHUD(_T("MARIO"), mario.life);
-
     Graphics graphics(g_memDC);
     graphics.SetInterpolationMode(InterpolationModeNearestNeighbor);
 
-    _stprintf_s(coin_print, _T("%02d"), mario.coin);
+    _stprintf_s(coin_print, _T("%02d"), coins);
 
     // 코인
     if (g_game.frameMotion < 4)
@@ -1438,6 +1436,12 @@ static void DrawPlayerHUD(const MarioRenderData& mario)
     }
     graphics.DrawImage(g_images.screen_coin_x, 290, 40, 25, 25);
     TextOut(g_memDC, 320, 40, coin_print, lstrlen(coin_print));         // 코인
+}
+
+static void DrawPlayerHUD(const MarioRenderData& mario)
+{
+    DrawLivesHUD(_T("MARIO"), mario.life);
+    DrawCoinHUD(mario.coin);
 }
 
 static void DrawSharedHUD(const MarioRenderData& localPlayer)
