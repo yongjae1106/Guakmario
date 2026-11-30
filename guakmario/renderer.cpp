@@ -1446,7 +1446,8 @@ static void DrawPlayerHUD(const MarioRenderData& mario)
 
 static void DrawSharedHUD(const MarioRenderData& localPlayer)
 {
-    DrawPlayerHUD(localPlayer);
+    DrawLivesHUD(_T("TEAM"), g_sharedLives);
+    DrawCoinHUD(localPlayer.coin);
 }
 
 void Draw_information()
