@@ -1436,10 +1436,18 @@ static void DrawPlayerHUD(const MarioRenderData& mario)
     TextOut(g_memDC, 320, 40, coin_print, lstrlen(coin_print));         // 코인
 }
 
+static void DrawSharedHUD(const MarioRenderData& localPlayer)
+{
+    DrawPlayerHUD(localPlayer);
+}
+
 void Draw_information()
 {
     const MarioRenderData mario = BuildMarioRenderData();
-    DrawPlayerHUD(mario);
+    if (IsMultiplayerGame())
+        DrawSharedHUD(mario);
+    else
+        DrawPlayerHUD(mario);
 
     TCHAR cooldown_z[32], cooldown_space[32];
     TCHAR clear_text_1[32];
