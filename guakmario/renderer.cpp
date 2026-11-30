@@ -1407,17 +1407,21 @@ static void Draw_fireball()
             DrawShotPool(graphics, pool.fireballs, pool.tinoFires, nullptr);
 }
 
+static void DrawLivesHUD(const TCHAR* label, int lives)
+{
+    _stprintf_s(life_print2, _T("%05d"), lives);
+    TextOut(g_memDC, 80, 20, label, lstrlen(label));
+    TextOut(g_memDC, 80, 40, life_print2, lstrlen(life_print2));
+}
+
 static void DrawPlayerHUD(const MarioRenderData& mario)
 {
+    DrawLivesHUD(_T("MARIO"), mario.life);
+
     Graphics graphics(g_memDC);
     graphics.SetInterpolationMode(InterpolationModeNearestNeighbor);
 
-    _stprintf_s(life_print, _T("MARIO"));
-    _stprintf_s(life_print2, _T("%05d"), mario.life);
     _stprintf_s(coin_print, _T("%02d"), mario.coin);
-
-    TextOut(g_memDC, 80, 20, life_print, lstrlen(life_print));         // 생명
-    TextOut(g_memDC, 80, 40, life_print2, lstrlen(life_print2));         // 생명
 
     // 코인
     if (g_game.frameMotion < 4)
