@@ -534,7 +534,8 @@ void Draw()
         Draw_information();
         TCHAR life_print_dead[32], world_dead[32];
         _stprintf_s(world_dead, _T("WORLD %d"), g_game.stage);
-        _stprintf_s(life_print_dead, _T("%d"), mario.life);
+        const int remainingLives = IsMultiplayerGame() ? g_sharedLives : mario.life;
+        _stprintf_s(life_print_dead, _T("%d"), remainingLives);
 
         TextOut(g_memDC, 300, 207, world_dead, lstrlen(world_dead));
         TextOut(g_memDC, 430, 295, life_print_dead, lstrlen(life_print_dead));
