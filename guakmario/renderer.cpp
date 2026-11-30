@@ -1406,36 +1406,18 @@ static void Draw_fireball()
         for (const auto& pool : remoteShots)
             DrawShotPool(graphics, pool.fireballs, pool.tinoFires, nullptr);
 }
-void Draw_information()
+
+static void DrawPlayerHUD(const MarioRenderData& mario)
 {
-    const MarioRenderData mario = BuildMarioRenderData();
     Graphics graphics(g_memDC);
     graphics.SetInterpolationMode(InterpolationModeNearestNeighbor);
-    TCHAR cooldown_z[32], cooldown_space[32];
-    TCHAR clear_text_1[32];
-    TCHAR clear_text_2[32];
 
-    // 타이틀 스크린
     _stprintf_s(life_print, _T("MARIO"));
     _stprintf_s(life_print2, _T("%05d"), mario.life);
-    _stprintf_s(time_print, _T("TIME"));
-    _stprintf_s(time_print2, _T("%03d"), g_game.stage_time);
     _stprintf_s(coin_print, _T("%02d"), mario.coin);
-    _stprintf_s(time_print2, _T("%03d"), g_game.stage_time);
-    _stprintf_s(stage_print, _T("WORLD"));
-    _stprintf_s(stage_print2, _T("%d"), g_game.stage);
-    _stprintf_s(cooldown_z, _T("Z (fire): %d"), mario.tino_cooldown_z);
-    _stprintf_s(cooldown_space, _T("SPACE (bite): %d"), mario.tino_cooldown_space);
-    _stprintf_s(clear_text_1, _T("THANK YOU MARIO!"));
-    _stprintf_s(clear_text_2, _T("YOUR QUEST IS OVER.!"));
-
 
     TextOut(g_memDC, 80, 20, life_print, lstrlen(life_print));         // 생명
     TextOut(g_memDC, 80, 40, life_print2, lstrlen(life_print2));         // 생명
-
-    TextOut(g_memDC, 620, 20, time_print, lstrlen(time_print));         // 시간
-    TextOut(g_memDC, 640, 40, time_print2, lstrlen(time_print2));         // 시간
-
 
     // 코인
     if (g_game.frameMotion < 4)
@@ -1452,6 +1434,29 @@ void Draw_information()
     }
     graphics.DrawImage(g_images.screen_coin_x, 290, 40, 25, 25);
     TextOut(g_memDC, 320, 40, coin_print, lstrlen(coin_print));         // 코인
+}
+
+void Draw_information()
+{
+    const MarioRenderData mario = BuildMarioRenderData();
+    DrawPlayerHUD(mario);
+
+    TCHAR cooldown_z[32], cooldown_space[32];
+    TCHAR clear_text_1[32];
+    TCHAR clear_text_2[32];
+
+
+    _stprintf_s(time_print, _T("TIME"));
+    _stprintf_s(time_print2, _T("%03d"), g_game.stage_time);
+    _stprintf_s(stage_print, _T("WORLD"));
+    _stprintf_s(stage_print2, _T("%d"), g_game.stage);
+    _stprintf_s(cooldown_z, _T("Z (fire): %d"), mario.tino_cooldown_z);
+    _stprintf_s(cooldown_space, _T("SPACE (bite): %d"), mario.tino_cooldown_space);
+    _stprintf_s(clear_text_1, _T("THANK YOU MARIO!"));
+    _stprintf_s(clear_text_2, _T("YOUR QUEST IS OVER.!"));
+
+    TextOut(g_memDC, 620, 20, time_print, lstrlen(time_print));         // 시간
+    TextOut(g_memDC, 640, 40, time_print2, lstrlen(time_print2));         // 시간
 
     TextOut(g_memDC, 440, 20, stage_print, lstrlen(stage_print));         // 월드
     TextOut(g_memDC, 480, 40, stage_print2, lstrlen(stage_print2));
