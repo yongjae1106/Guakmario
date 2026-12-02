@@ -652,7 +652,9 @@ void UpdateGame()
     if (networkGame)
     {
         NetPollPackets();
-        if (g_net.connectedCount < 3 && (g_game.gameState == GAME_RUNNING || g_game.gameState == GAME_VICTORY))
+        const bool hostDisconnected = !g_net.isHost && g_net.hostSocket == INVALID_SOCKET;
+        if (hostDisconnected || (g_net.connectedCount < 3 &&
+            (g_game.gameState == GAME_RUNNING || g_game.gameState == GAME_VICTORY)))
         {
             FinishMultiplayerMatch();
             return;
