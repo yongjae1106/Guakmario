@@ -1476,9 +1476,11 @@ static void DrawSharedHUD()
     HGDIOBJ previousFont = nullptr;
     if (coinFont) previousFont = SelectObject(g_memDC, coinFont);
 
-    DrawPlayerCoinHUD(0, g_allPlayers[0].mario.coin, firstPlayerX, coinY, iconSize, gap);
-    DrawPlayerCoinHUD(1, g_allPlayers[1].mario.coin, firstPlayerX + playerSpacing, coinY, iconSize, gap);
-    DrawPlayerCoinHUD(2, g_allPlayers[2].mario.coin, firstPlayerX + playerSpacing * 2, coinY, iconSize, gap);
+    for (int playerIdx = 0; playerIdx < _countof(g_allPlayers); ++playerIdx)
+    {
+        const int x = firstPlayerX + playerSpacing * playerIdx;
+        DrawPlayerCoinHUD(playerIdx, g_allPlayers[playerIdx].mario.coin, x, coinY, iconSize, gap);
+    }
 
     if (coinFont)
     {
