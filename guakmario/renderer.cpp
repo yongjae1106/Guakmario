@@ -1462,9 +1462,29 @@ static void DrawPlayerHUD(const MarioRenderData& mario)
 static void DrawSharedHUD()
 {
     DrawLivesHUD(_T("TEAM"), g_sharedLives);
-    DrawPlayerCoinHUD(0, g_allPlayers[0].mario.coin, 200, 40, 16, 2);
-    DrawPlayerCoinHUD(1, g_allPlayers[1].mario.coin, 280, 40, 16, 2);
-    DrawPlayerCoinHUD(2, g_allPlayers[2].mario.coin, 360, 40, 16, 2);
+
+    // TEAM과 WORLD 사이에 세 칸을 두고, 코인 HUD에만 작은 글꼴을 적용한다.
+    constexpr int firstPlayerX = 200;
+    constexpr int playerSpacing = 80;
+    constexpr int coinY = 40;
+    constexpr int iconSize = 16;
+    constexpr int gap = 2;
+
+    HFONT coinFont = CreateFont(18, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
+        DEFAULT_PITCH | FF_SWISS, L"Super Mario Bros. NES");
+    HGDIOBJ previousFont = nullptr;
+    if (coinFont) previousFont = SelectObject(g_memDC, coinFont);
+
+    DrawPlayerCoinHUD(0, g_allPlayers[0].mario.coin, firstPlayerX, coinY, iconSize, gap);
+    DrawPlayerCoinHUD(1, g_allPlayers[1].mario.coin, firstPlayerX + playerSpacing, coinY, iconSize, gap);
+    DrawPlayerCoinHUD(2, g_allPlayers[2].mario.coin, firstPlayerX + playerSpacing * 2, coinY, iconSize, gap);
+
+    if (coinFont)
+    {
+        SelectObject(g_memDC, previousFont);
+        DeleteObject(coinFont);
+    }
 }
 
 void Draw_information()
