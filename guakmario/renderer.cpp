@@ -1459,17 +1459,17 @@ static void DrawPlayerHUD(const MarioRenderData& mario)
     DrawCoinHUD(mario.coin, 260, 40, 25, 5);
 }
 
-static void DrawSharedHUD(const MarioRenderData& localPlayer)
+static void DrawSharedHUD()
 {
     DrawLivesHUD(_T("TEAM"), g_sharedLives);
-    DrawPlayerCoinHUD(g_localPlayerIdx, localPlayer.coin, 260, 40, 25, 5);
+    DrawPlayerCoinHUD(0, g_allPlayers[0].mario.coin, 260, 40, 25, 5);
 }
 
 void Draw_information()
 {
     const MarioRenderData mario = BuildMarioRenderData();
     if (IsMultiplayerGame())
-        DrawSharedHUD(mario);
+        DrawSharedHUD();
     else
         DrawPlayerHUD(mario);
 
