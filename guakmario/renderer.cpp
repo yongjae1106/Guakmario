@@ -531,7 +531,6 @@ void Draw()
     else if (g_game.gameState == GAME_OVER && !mario.isDead)
     {
         graphics.DrawImage(g_images.title_dead, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-        Draw_information();
         TCHAR life_print_dead[32], world_dead[32];
         _stprintf_s(world_dead, _T("WORLD %d"), g_game.stage);
         const int remainingLives = IsMultiplayerGame() ? g_sharedLives : mario.life;
