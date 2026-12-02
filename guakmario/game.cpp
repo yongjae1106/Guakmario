@@ -179,6 +179,7 @@ void LoadMultiplayerStage(int stage)
 
 void BeginMultiplayerStageClear()
 {
+    StopLocalPlayerActions();
     if (g_pBGMBuffer) g_pBGMBuffer->Stop();
     if (g_game.stage == CASTLE_STAGE)
     {
