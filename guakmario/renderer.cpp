@@ -1415,11 +1415,11 @@ static void DrawLivesHUD(const TCHAR* label, int lives)
     TextOut(g_memDC, 80, 40, life_print2, lstrlen(life_print2));
 }
 
-static void DrawCoinHUD(int coins, int x, int y)
+static void DrawCoinHUD(int coins, int x, int y, int iconSize, int gap)
 {
     // 코인 아이콘의 (x, y)를 기준으로 나머지 요소를 배치한다.
-    constexpr int multiplyOffsetX = 30;
-    constexpr int countOffsetX = 60;
+    const int multiplyOffsetX = iconSize + gap;
+    const int countOffsetX = multiplyOffsetX + iconSize + gap;
 
     Graphics graphics(g_memDC);
     graphics.SetInterpolationMode(InterpolationModeNearestNeighbor);
@@ -1429,30 +1429,30 @@ static void DrawCoinHUD(int coins, int x, int y)
     // 코인
     if (g_game.frameMotion < 4)
     {
-        graphics.DrawImage(g_images.screen_coin_1, x, y, 25, 25);
+        graphics.DrawImage(g_images.screen_coin_1, x, y, iconSize, iconSize);
     }
     else if (g_game.frameMotion == 4 || g_game.frameMotion == 6)
     {
-        graphics.DrawImage(g_images.screen_coin_2, x, y, 25, 25);
+        graphics.DrawImage(g_images.screen_coin_2, x, y, iconSize, iconSize);
     }
     else if (g_game.frameMotion == 5)
     {
-        graphics.DrawImage(g_images.screen_coin_3, x, y, 25, 25);
+        graphics.DrawImage(g_images.screen_coin_3, x, y, iconSize, iconSize);
     }
-    graphics.DrawImage(g_images.screen_coin_x, x + multiplyOffsetX, y, 25, 25);
+    graphics.DrawImage(g_images.screen_coin_x, x + multiplyOffsetX, y, iconSize, iconSize);
     TextOut(g_memDC, x + countOffsetX, y, coin_print, lstrlen(coin_print));         // 코인
 }
 
 static void DrawPlayerHUD(const MarioRenderData& mario)
 {
     DrawLivesHUD(_T("MARIO"), mario.life);
-    DrawCoinHUD(mario.coin, 260, 40);
+    DrawCoinHUD(mario.coin, 260, 40, 25, 5);
 }
 
 static void DrawSharedHUD(const MarioRenderData& localPlayer)
 {
     DrawLivesHUD(_T("TEAM"), g_sharedLives);
-    DrawCoinHUD(localPlayer.coin, 260, 40);
+    DrawCoinHUD(localPlayer.coin, 260, 40, 25, 5);
 }
 
 void Draw_information()
