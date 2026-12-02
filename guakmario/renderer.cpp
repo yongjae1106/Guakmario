@@ -12,6 +12,23 @@
 
 using namespace Gdiplus;
 
+static HFONT s_coinHUDFont = nullptr;
+
+void InitializeCoinHUDFont()
+{
+    if (s_coinHUDFont) return;
+    s_coinHUDFont = CreateFont(18, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
+        DEFAULT_PITCH | FF_SWISS, L"Super Mario Bros. NES");
+}
+
+void ReleaseCoinHUDFont()
+{
+    if (!s_coinHUDFont) return;
+    DeleteObject(s_coinHUDFont);
+    s_coinHUDFont = nullptr;
+}
+
 static void DrawLobbyCharacterIcons(Graphics& graphics);
 
 void DrawLobbyScreen()
@@ -1469,11 +1486,8 @@ static void DrawSharedHUD()
     constexpr int iconSize = 16;
     constexpr int gap = 2;
 
-    HFONT coinFont = CreateFont(18, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
-        DEFAULT_PITCH | FF_SWISS, L"Super Mario Bros. NES");
     HGDIOBJ previousFont = nullptr;
-    if (coinFont) previousFont = SelectObject(g_memDC, coinFont);
+    if (s_coinHUDFont) previousFont = SelectObject(g_memDC, s_coinHUDFont);
 
     for (int playerIdx = 0; playerIdx < _countof(g_allPlayers); ++playerIdx)
     {
@@ -1481,11 +1495,8 @@ static void DrawSharedHUD()
         DrawPlayerCoinHUD(playerIdx, g_allPlayers[playerIdx].mario.coin, x, coinY, iconSize, gap);
     }
 
-    if (coinFont)
-    {
+    if (previousFont && previousFont != HGDI_ERROR)
         SelectObject(g_memDC, previousFont);
-        DeleteObject(coinFont);
-    }
 }
 
 void Draw_information()
