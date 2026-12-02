@@ -317,6 +317,7 @@ void SpawnFireball(int x, int y)
     {
         fireball_count = 0;
     }
+    fireball[fireball_count] = {};
     fireball[fireball_count].x = x;
     fireball[fireball_count].y = y;
     fireball[fireball_count].vx = (g_player.mario.direction == DIR_LEFT) ? -7 : 7;
@@ -336,18 +337,15 @@ void SpawnTinoFire(int x, int y)
     {
         tinofire_count = 0;
     }
+    tinofire[tinofire_count] = {};
     tinofire[tinofire_count].x = x;
     tinofire[tinofire_count].y = y;
     tinofire[tinofire_count].vx = (g_player.mario.direction == DIR_LEFT) ? -7 : 7;
     tinofire[tinofire_count].vy = 0;
-    tinofire[tinofire_count].motion = 0;
-    tinofire[tinofire_count].motion_fade = 0;
-    tinofire[tinofire_count].duration = 0;
     tinofire[tinofire_count].direction = g_player.mario.direction;
     tinofire[tinofire_count].width = TILE_SIZE * 2;
     tinofire[tinofire_count].height = TILE_SIZE * 2;
     tinofire[tinofire_count].active = true;
-    tinofire[tinofire_count].fade = false;
     SendShotSpawn(SHOT_TINOFIRE, tinofire_count, tinofire[tinofire_count]);
     tinofire_count++;
 }
