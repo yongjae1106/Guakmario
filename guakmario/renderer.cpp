@@ -1417,6 +1417,10 @@ static void DrawLivesHUD(const TCHAR* label, int lives)
 
 static void DrawCoinHUD(int coins, int x, int y)
 {
+    // 코인 아이콘의 (x, y)를 기준으로 나머지 요소를 배치한다.
+    constexpr int multiplyOffsetX = 30;
+    constexpr int countOffsetX = 60;
+
     Graphics graphics(g_memDC);
     graphics.SetInterpolationMode(InterpolationModeNearestNeighbor);
 
@@ -1435,8 +1439,8 @@ static void DrawCoinHUD(int coins, int x, int y)
     {
         graphics.DrawImage(g_images.screen_coin_3, x, y, 25, 25);
     }
-    graphics.DrawImage(g_images.screen_coin_x, x + 30, y, 25, 25);
-    TextOut(g_memDC, x + 60, y, coin_print, lstrlen(coin_print));         // 코인
+    graphics.DrawImage(g_images.screen_coin_x, x + multiplyOffsetX, y, 25, 25);
+    TextOut(g_memDC, x + countOffsetX, y, coin_print, lstrlen(coin_print));         // 코인
 }
 
 static void DrawPlayerHUD(const MarioRenderData& mario)
