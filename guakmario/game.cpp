@@ -26,6 +26,8 @@ RespawnState respawnStates[3];
 constexpr uint8_t ALL_PLAYERS_ARRIVED = 0x07;
 uint8_t arrivedPlayers = 0;
 
+void StopLocalPlayerActions();
+
 void ApplySharedLives(int lives)
 {
     g_sharedLives = lives;
@@ -65,6 +67,7 @@ void ApplyMultiplayerGameOver()
 {
     if (g_game.gameState == GAME_OVER) return;
 
+    StopLocalPlayerActions();
     ApplySharedLives(0);
     g_game.gameState = GAME_OVER;
     g_game.deadStartTime = GetTickCount();
