@@ -1443,6 +1443,16 @@ static void DrawCoinHUD(int coins, int x, int y, int iconSize, int gap)
     TextOut(g_memDC, x + countOffsetX, y, coin_print, lstrlen(coin_print));         // 코인
 }
 
+static void DrawPlayerCoinHUD(int playerIdx, int coins, int x, int y, int iconSize, int gap)
+{
+    constexpr int labelOffsetY = 20;
+    TCHAR playerLabel[8];
+    _stprintf_s(playerLabel, _T("P%d"), playerIdx + 1);
+
+    TextOut(g_memDC, x, y - labelOffsetY, playerLabel, lstrlen(playerLabel));
+    DrawCoinHUD(coins, x, y, iconSize, gap);
+}
+
 static void DrawPlayerHUD(const MarioRenderData& mario)
 {
     DrawLivesHUD(_T("MARIO"), mario.life);
@@ -1452,7 +1462,7 @@ static void DrawPlayerHUD(const MarioRenderData& mario)
 static void DrawSharedHUD(const MarioRenderData& localPlayer)
 {
     DrawLivesHUD(_T("TEAM"), g_sharedLives);
-    DrawCoinHUD(localPlayer.coin, 260, 40, 25, 5);
+    DrawPlayerCoinHUD(g_localPlayerIdx, localPlayer.coin, 260, 40, 25, 5);
 }
 
 void Draw_information()
