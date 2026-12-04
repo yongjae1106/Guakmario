@@ -80,6 +80,57 @@ static void TestProjectileDamage()
     assert(!ApplyBowserHit(HIT_FIREBALL));
 }
 
+static void TestReusedTinoShot()
+{
+    ResetCombat();
+    Bowser& boss = g_monsters.bowser;
+    for (int i = 0; i <= MAX_SHOT; ++i)
+    {
+        // Only the first and last shots overlap the boss. They share a slot.
+        SpawnTinoFire(i % MAX_SHOT == 0 ? boss.x : 100, boss.y);
+        HandleShotCollisions();
+        HandleShotCollisions();
+        assert(boss.hp == (i == MAX_SHOT ? 90 : 95));
+    }
+}
+
+static void TestRemoteFireball()
+{
+    ResetCombat();
+    Player& shooter = g_allPlayers[1].mario;
+    shooter.form = FORM_FLOWER;
+    shooter.x = 640;
+    shooter.y = 160;
+    ShotSpawnData spawn = { SHOT_FIREBALL, 2, DIR_RIGHT, 640, 160, 7, 0, 10, 10, 41 };
+    assert(ApplyShotSpawn(1, spawn));
+    g_monsters.monsterCount = 2;
+    for (int i = 0; i < 2; ++i)
+    {
+        Monster& m = g_monsters.monsters[i];
+        m.active = m.isAlive = true;
+        m.x = shooter.x;
+        m.y = shooter.y;
+        m.width = m.height = TILE_SIZE;
+    }
+    // No hit request yet. The host must still consume this fireball exactly once.
+    HandleShotCollisions();
+    assert(!remoteShots[1].fireballs[2].active);
+    assert(g_monsters.monsters[0].isDead && !g_monsters.monsters[1].isDead);
+    HandleMonsterHit(1, { MON_NORMAL, 1, HIT_FIREBALL, 41 });
+    assert(!g_monsters.monsters[1].isDead);
+
+    // An old despawn must not cancel a new shot in the same slot.
+    g_net.isHost = false;
+    g_net.myPlayerId = g_localPlayerIdx = 2;
+    spawn.spawnId = 42;
+    assert(ApplyShotSpawn(1, spawn));
+    ApplyFireballDespawn(1, 41);
+    HandleShotCollisions();
+    assert(FindActivePlayerShot(1, SHOT_FIREBALL, 42));
+    ApplyFireballDespawn(1, 42);
+    assert(!FindActivePlayerShot(1, SHOT_FIREBALL, 42));
+}
+
 static void TestPlayerAttacks()
 {
     ResetCombat();
@@ -112,6 +163,8 @@ static void TestPlayerAttacks()
 int main()
 {
     TestProjectileDamage();
+    TestReusedTinoShot();
+    TestRemoteFireball();
     TestPlayerAttacks();
     puts("Bowser combat tests passed");
 }

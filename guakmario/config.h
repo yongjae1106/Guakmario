@@ -12,6 +12,7 @@
 #define PLAYER_INITIAL_LIFE     5       // 시작 목숨 수
 #define PLAYER_WALK_SPEED       5       // 좌우 이동 속도 (px/frame)
 #define PLAYER_JUMP_VY          (-19)   // 점프 초기 수직 속도
+#define TEAMMATE_BOUNCE_VY      (-21)   // 동료의 머리를 밟은 뒤 반동 속도
 #define PLAYER_GRAVITY_MAX      15      // 최대 낙하 속도 (중력 상한)
 #define PLAYER_FALL_DEATH_Y     800     // 이 y 좌표 아래로 떨어지면 사망
 
@@ -29,6 +30,7 @@
 
 // --- 파이어플라워 (스페이스) ---
 #define FLOWER_FIRE_MOTION_FRAMES 5     // 파이어볼 발사 모션 프레임
+#define FLOWER_FIRE_COOLDOWN_MS   50    // 파이어볼 최소 발사 간격
 
 // --- 쿠파 ---
 constexpr int MAX_FIREBALLS = 100;

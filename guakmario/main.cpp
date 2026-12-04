@@ -378,6 +378,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 
         case WM_DESTROY:
         {
+            ReleaseCoinHUDFont();
             RemoveFontResourceEx(L"SuperMarioBrosNES.ttf", FR_PRIVATE, 0);
             GdiplusShutdown(gdiplusToken);
             PostQuitMessage(0);
@@ -575,6 +576,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
 
         case WM_DESTROY:
         {
+            ReleaseCoinHUDFont();
             RemoveFontResourceEx(L"SuperMarioBrosNES.ttf", FR_PRIVATE, 0);
             KillTimer(hWnd, TIMER_GAME);
             KillTimer(hWnd, TIMER_WALK);
@@ -634,6 +636,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLi
         DEFAULT_PITCH | FF_SWISS,
         L"Super Mario Bros. NES");
     HFONT hOldFont = (HFONT)SelectObject(g_memDC, hFont);
+    InitializeCoinHUDFont();
     SetTextColor(g_memDC, RGB(255, 255, 255));    // 흰색 글꼴
     SetBkMode(g_memDC, TRANSPARENT);    // 투명배경 글꼴
 

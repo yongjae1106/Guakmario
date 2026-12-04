@@ -171,7 +171,7 @@ void HandleRemoteTileHit(int playerId, const BlockHitData& hit)
     const int tileX = hit.col * TILE_SIZE;
     const int tileY = hit.row * TILE_SIZE;
     // 요청이 해당 프레임의 플레이어 상태보다 먼저 도착하므로 직전 위치를 한 프레임 확장한다.
-    constexpr int maxHeadMovement = -PLAYER_JUMP_VY;
+    constexpr int maxHeadMovement = -TEAMMATE_BOUNCE_VY;
     if (tile == TILE_COIN)
     {
         if (IsColliding(player.x - PLAYER_WALK_SPEED, player.y - maxHeadMovement,
@@ -186,6 +186,36 @@ void HandleRemoteTileHit(int playerId, const BlockHitData& hit)
     if (headCenter >= tileX - PLAYER_WALK_SPEED && headCenter < tileX + TILE_SIZE + PLAYER_WALK_SPEED &&
         player.y >= tileBottom && player.y <= tileBottom + maxHeadMovement)
         HandleBlockHit(hit.row, hit.col, playerId);
+}
+
+static void BounceOnTeammate()
+{
+    Player& player = g_player.mario;
+    if (!IsMultiplayerGame() || !g_game.gameStart || g_game.gameState != GAME_RUNNING ||
+        g_game.multiplayerArrived || player.isDead || player.gameover || player.isTransforming ||
+        player.vy <= 0) return;
+
+    // 원격 플레이어는 월드 좌표로 저장된다. 이번 틱에 발이 통과한 첫 머리만 밟는다.
+    const int worldX = player.x + static_cast<int>(g_game.cameraX);
+    const int feet = player.y + player.height;
+    const int previousFeet = feet - player.vy;
+    const Player* landing = nullptr;
+    for (int id = 0; id < 3; ++id)
+    {
+        if (id == g_localPlayerIdx || !NetIsPlayerConnected(id)) continue;
+        const Player& other = g_allPlayers[id].mario;
+        if (other.isDead || other.gameover || other.isTransforming ||
+            worldX >= other.x + other.width || worldX + player.width <= other.x ||
+            previousFeet > other.y || feet < other.y) continue;
+        if (!landing || other.y < landing->y) landing = &other;
+    }
+    if (!landing) return;
+
+    player.y = landing->y - player.height;
+    player.vy = TEAMMATE_BOUNCE_VY;
+    player.isJumping = true;
+    player.isFlying = true;
+    PlaySoundBuffer(stomp_Sound);
 }
 
 void UpdatePlayer()
@@ -264,6 +294,8 @@ void UpdatePlayer()
 
     }
 
+
+    BounceOnTeammate();
 
     // 벽 충돌로 보정된 월드 위치를 유지하면서 카메라를 이동한다.
     int worldX = g_player.mario.x + static_cast<int>(g_game.cameraX);

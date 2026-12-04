@@ -44,22 +44,21 @@ void InitMonsters(int stage)
     else if (stage == 3) InitMonstersFromData(tileX3, tileY3, 11, 20, 20);
 }
 
+static void InitWalkingTurtle(Turtle& turtle, int x, int y)
+{
+    turtle = {};
+    turtle.x = x;
+    turtle.y = y;
+    turtle.vx = -1;
+    turtle.width = turtle.height = 20;
+    turtle.isAlive = turtle.active = true;
+}
+
 static void InitTurtlesFromData(const int* tileX, const int* tileY, int count)
 {
     g_monsters.turtleCount = count;
     for (int i = 0; i < count; i++)
-    {
-        g_monsters.turtles[i] = {};
-        g_monsters.turtles[i].x         = tileX[i] * TILE_SIZE;
-        g_monsters.turtles[i].y         = tileY[i] * TILE_SIZE;
-        g_monsters.turtles[i].vx        = -1;
-        g_monsters.turtles[i].width     = 20;
-        g_monsters.turtles[i].height    = 20;
-        g_monsters.turtles[i].direction = DIR_LEFT;
-        g_monsters.turtles[i].isAlive   = true;
-        g_monsters.turtles[i].active    = true;
-        g_monsters.turtles[i].turtleState = NORMAL;
-    }
+        InitWalkingTurtle(g_monsters.turtles[i], tileX[i] * TILE_SIZE, tileY[i] * TILE_SIZE);
 }
 
 void InitTurtles(int stage)
@@ -94,6 +93,7 @@ void InitAngelTurtles()
         g_monsters.angelTurtles[i].bottomY = g_monsters.angelTurtles[i].y + 30;  // 아래쪽 이동 한계
         g_monsters.angelTurtles[i].goingUp = false;
         g_monsters.angelTurtles[i].isAlive = true;
+        g_monsters.angelTurtles[i].active = true;
         g_monsters.angelTurtles[i].isDead = false;
         g_monsters.angelTurtles[i].state = FLYING;
     }
@@ -293,23 +293,32 @@ void HandleMonsterHit(int senderId, const MonsterHitData& hit)
         hit.hitType == HIT_STAR || hit.hitType == HIT_TINOBITE)) {
         // 수신된 플레이어 위치와 스냅샷 사이의 이동 오차를 한 타일 허용한다.
         const int reach = TILE_SIZE + (hit.hitType == HIT_TINOBITE ? TINO_BITE_WIDTH : 0);
+        const bool tall = hit.kind == MON_ANGEL_TURTLE ||
+            (hit.kind == MON_TURTLE && g_monsters.turtles[hit.slot].turtleState == NORMAL);
+        const int top = target->y - (tall ? TILE_SIZE : 0);
         if (attackerX + attacker.width + reach < target->x || target->x + target->width + reach < attackerX ||
-            attacker.y + attacker.height + TILE_SIZE < target->y || target->y + target->height + TILE_SIZE < attacker.y)
+            attacker.y + attacker.height + TILE_SIZE < top || target->y + target->height + TILE_SIZE < attacker.y)
             return;
     }
     if (hit.hitType == HIT_STOMP) {
         if (hit.kind == MON_NORMAL) target->isAlive = false;
         else if (hit.kind == MON_ANGEL_TURTLE) {
             AngelTurtle& angel = g_monsters.angelTurtles[hit.slot];
-            if (angel.state == HIDE) return;
-            angel.state = HIDE;
-            angel.vy = 2;
-            angel.hideStartTime = GetTickCount();
+            if (angel.state != FLYING || g_monsters.turtleCount >= MAX_TURTLES) return;
+            // 슬롯을 옮겨 다음 스냅샷부터 일반 거북이의 이동, 밟기, 등껍질 규칙을 사용한다.
+            Turtle& turtle = g_monsters.turtles[g_monsters.turtleCount++];
+            InitWalkingTurtle(turtle, angel.x, angel.y);
+            // 날개를 잃으면 왼쪽으로 튕겨 내려오고 착지한 뒤 걷는 속도로 돌아간다.
+            turtle.vx = -5;
+            turtle.vy = -4;
+            turtle.isFalling = true;
+            angel.isAlive = angel.active = false;
         } else if (hit.kind == MON_TURTLE) {
             Turtle& turtle = g_monsters.turtles[hit.slot];
             const DWORD now = GetTickCount();
             if (IsMultiplayerGame() && turtle.lastNetworkStomp && now - turtle.lastNetworkStomp < 100) return;
             turtle.lastNetworkStomp = now;
+            turtle.touchingBowser = false;
             if (turtle.turtleState == SHELL) {
                 turtle.turtleState = SPINNING;
                 turtle.vx = attackerX + attacker.width / 2 < turtle.x + turtle.width / 2 ? 8 : -8;
@@ -328,89 +337,116 @@ void HandleMonsterHit(int senderId, const MonsterHitData& hit)
     target->isFalling = true;
 }
 
+// 스타가 활성화되어 있으면 밟기나 등껍질 차기보다 접촉 처치를 우선한다.
+static bool HandleStarContact(MonsterKind kind, int slot, int x, int y, int width, int height)
+{
+    const Player& player = g_player.mario;
+    if (!player.star) return false;
+    const int bottom = player.y + player.height;
+    if (player.x < x + width && player.x + player.width > x &&
+        player.y < y + height && (bottom > y || (bottom == y && player.vy > 0)))
+    {
+        PlaySoundBuffer(kick_Sound);
+        SendMonsterHit(kind, slot, HIT_STAR);
+    }
+    return true;
+}
+
 void HandleMarioMonsterCollision()
 {
-    for (int i = 0; i < g_monsters.monsterCount && !g_player.mario.isTransforming; i++)
+    Player& player = g_player.mario;
+    for (int i = 0; i < g_monsters.monsterCount && !player.isTransforming; i++)
     {
-        if (!g_monsters.monsters[i].isAlive || g_monsters.monsters[i].isDead) continue;
-
-        int marioLeft = g_player.mario.x;
-        int marioRight = g_player.mario.x + g_player.mario.width;
-        int marioTop = g_player.mario.y;
-        int marioBottom = g_player.mario.y + g_player.mario.height;
-
-        int monsterLeft = g_monsters.monsters[i].x - g_game.cameraX;
-        int monsterRight = monsterLeft + g_monsters.monsters[i].width;
-        int monsterTop = g_monsters.monsters[i].y;
-        int monsterBottom = monsterTop + g_monsters.monsters[i].height;
-        // 밟기 판정
-        if (marioBottom >= monsterTop && marioTop < monsterTop &&
-            marioRight > monsterLeft && marioLeft < monsterRight &&
-            g_player.mario.vy > 0)
+        const Monster& monster = g_monsters.monsters[i];
+        if (!monster.isAlive || monster.isDead) continue;
+        const int left = monster.x - static_cast<int>(g_game.cameraX);
+        if (HandleStarContact(MON_NORMAL, i, left, monster.y, TILE_SIZE, TILE_SIZE)) continue;
+        if (player.y + player.height >= monster.y && player.y < monster.y &&
+            player.x + player.width > left && player.x < left + monster.width && player.vy > 0)
         {
             PlaySoundBuffer(stomp_Sound);
             SendMonsterHit(MON_NORMAL, i, HIT_STOMP);
-            g_player.mario.vy = -10;
+            player.vy = -10;
         }
-        // 측면 충돌
-        else if (IsColliding(g_player.mario.x, g_player.mario.y, g_player.mario.width, g_player.mario.height,
-            g_monsters.monsters[i].x - g_game.cameraX, g_monsters.monsters[i].y + 20, g_monsters.monsters[i].width, g_monsters.monsters[i].height) &&
-            !g_monsters.monsters[i].isDead &&
-            g_monsters.monsters[i].active)
+        else if (monster.active && IsColliding(player.x, player.y, player.width, player.height,
+            left, monster.y + 20, monster.width, monster.height))
         {
-            // 스타 파워면 튕겨내기 처리
-            if (g_player.mario.star)
-            {
-                PlaySoundBuffer(kick_Sound);
-                SendMonsterHit(MON_NORMAL, i, HIT_STAR);
-            }
-            else
-            {
-                damage_mario();
-            }
+            damage_mario();
         }
     }
 }
 
-//turtle
+static void KnockOut(Entity& target, int vx)
+{
+    target.isDead = target.isFalling = true;
+    target.vy = -8;
+    target.vx = vx;
+    PlaySoundBuffer(kick_Sound);
+}
+
+static void HandleSpinningShell(Turtle& shell)
+{
+    const auto touches = [&shell](const Entity& target, int offsetY = 0) {
+        return target.isAlive && !target.isDead &&
+            IsColliding(shell.x, shell.y, shell.width, shell.height,
+                target.x, target.y + offsetY, target.width, target.height);
+    };
+    const int knockback = shell.vx > 0 ? 2 : -2;
+    for (int i = 0; i < g_monsters.monsterCount; ++i)
+    {
+        Monster& monster = g_monsters.monsters[i];
+        if (touches(monster)) KnockOut(monster, knockback);
+    }
+    for (int i = 0; i < g_monsters.angelTurtleCount; ++i)
+    {
+        AngelTurtle& angel = g_monsters.angelTurtles[i];
+        if (touches(angel, -TILE_SIZE)) KnockOut(angel, knockback);
+    }
+    for (int i = 0; i < g_monsters.turtleCount; ++i)
+    {
+        Turtle& other = g_monsters.turtles[i];
+        if (&other == &shell || !touches(other)) continue;
+        KnockOut(other, knockback);
+        if (other.turtleState == SPINNING)
+        {
+            KnockOut(shell, -knockback);
+            return;
+        }
+    }
+    const bool touching = touches(g_monsters.bowser);
+    if (touching && !shell.touchingBowser) ApplyBowserHit(HIT_SHELL);
+    shell.touchingBowser = touching;
+}
+
+static void UpdateFallingTurtle(Turtle& turtle)
+{
+    turtle.x += turtle.vx;
+    if (turtle.vy < 10) ++turtle.vy;
+    const int feet = turtle.y + TILE_SIZE;
+    const int nextFeet = feet + turtle.vy;
+    const int row = nextFeet / TILE_SIZE;
+    const int column = (turtle.x + TILE_SIZE / 2) / TILE_SIZE;
+    if (!turtle.isDead && turtle.vy >= 0 && feet <= row * TILE_SIZE &&
+        isSolidTile(MonsterCollisionTile(row, column)))
+    {
+        turtle.y = (row - 1) * TILE_SIZE;
+        turtle.vy = 0;
+        turtle.isFalling = false;
+        if (turtle.turtleState == NORMAL) turtle.vx = turtle.vx > 0 ? 1 : -1;
+        return;
+    }
+    turtle.y += turtle.vy;
+    if (turtle.y > SCREEN_HEIGHT) turtle.isAlive = turtle.active = false;
+}
+
 void UpdateTurtles()
 {
     for (int i = 0; i < g_monsters.turtleCount; i++)
     {
         if (!g_monsters.turtles[i].isAlive) continue;
-        if (g_monsters.turtles[i].isFalling && g_monsters.turtles[i].turtleState == SPINNING)
+        if (g_monsters.turtles[i].isFalling)
         {
-            g_monsters.turtles[i].x += g_monsters.turtles[i].vx;
-            // 중력 적용
-            int underX = (g_monsters.turtles[i].x + TILE_SIZE / 2) / TILE_SIZE;
-            int underY = (g_monsters.turtles[i].y + TILE_SIZE) / TILE_SIZE;
-
-            if (MonsterCollisionTile(underY, underX) == TILE_EMPTY)
-            {
-                g_monsters.turtles[i].vy += 1;
-                if (g_monsters.turtles[i].vy > 10) g_monsters.turtles[i].vy = 10;
-                g_monsters.turtles[i].y += g_monsters.turtles[i].vy;
-
-                g_monsters.turtles[i].isFalling = true;
-            }
-            else
-            {
-                g_monsters.turtles[i].vy = 0;
-                g_monsters.turtles[i].isFalling = false;
-            }
-            if (g_monsters.turtles[i].y > SCREEN_HEIGHT)
-                g_monsters.turtles[i].isAlive = false;
-
-            continue;
-        }
-        else if (g_monsters.turtles[i].isFalling)
-        {
-            g_monsters.turtles[i].x += g_monsters.turtles[i].vx;
-            g_monsters.turtles[i].vy += 1;
-            if (g_monsters.turtles[i].vy > 10) g_monsters.turtles[i].vy = 10;
-            g_monsters.turtles[i].y += g_monsters.turtles[i].vy;
-            if (g_monsters.turtles[i].y > SCREEN_HEIGHT)
-                g_monsters.turtles[i].isAlive = false;
+            UpdateFallingTurtle(g_monsters.turtles[i]);
             continue;
         }
         g_monsters.turtles[i].direction = g_monsters.turtles[i].vx > 0 ? DIR_RIGHT : DIR_LEFT;
@@ -496,114 +532,46 @@ void UpdateTurtles()
             g_monsters.turtles[i].damage = true;
         }
 
-        // 회전 껍데기 충돌 처리
-        if (g_monsters.turtles[i].turtleState == SPINNING)
-        {
-            // (1) 몬스터 타격 처리
-            for (int j = 0; j < g_monsters.monsterCount; j++)
-            {
-                if (!g_monsters.monsters[j].isAlive || g_monsters.monsters[j].isFalling) continue;
+    }
 
-                if (IsColliding(g_monsters.turtles[i].x, g_monsters.turtles[i].y, g_monsters.turtles[i].width, g_monsters.turtles[i].height,
-                    g_monsters.monsters[j].x, g_monsters.monsters[j].y, g_monsters.monsters[j].width, g_monsters.monsters[j].height))
-                {
-                    PlaySoundBuffer(kick_Sound);
-                    g_monsters.monsters[j].isFalling = true;
-                    g_monsters.monsters[j].vy = -8;
-                    g_monsters.monsters[j].vx = (g_monsters.turtles[i].vx > 0) ? 2 : -2;
-                }
-            }
-
-            // (2) 다른 거북이와 충돌 처리
-            for (int j = 0; j < g_monsters.turtleCount; j++)
-            {
-                if (i == j) continue;
-                if (!g_monsters.turtles[j].isAlive || g_monsters.turtles[j].isFalling) continue;
-                if (g_monsters.turtles[j].turtleState != NORMAL) continue;
-
-                if (IsColliding(g_monsters.turtles[i].x, g_monsters.turtles[i].y, g_monsters.turtles[i].width, g_monsters.turtles[i].height,
-                    g_monsters.turtles[j].x, g_monsters.turtles[j].y, g_monsters.turtles[j].width, g_monsters.turtles[j].height))
-                {
-                    PlaySoundBuffer(kick_Sound);
-                    g_monsters.turtles[j].isFalling = true;
-                    g_monsters.turtles[j].vy = -8;
-                    g_monsters.turtles[j].vx = (g_monsters.turtles[i].vx > 0) ? 2 : -2;
-                }
-            }
-
-            // (3) 벽과 충돌 시 방향 전환
-            if (g_monsters.turtles[i].vx < 0 && leftWall)
-            {
-                g_monsters.turtles[i].x = (left + 1) * TILE_SIZE;
-                g_monsters.turtles[i].vx = -g_monsters.turtles[i].vx;
-            }
-            else if (g_monsters.turtles[i].vx > 0 && rightWall)
-            {
-                g_monsters.turtles[i].x = right * TILE_SIZE - g_monsters.turtles[i].width;
-                g_monsters.turtles[i].vx = -g_monsters.turtles[i].vx;
-            }
-        }
+    // 이동을 먼저 마쳐 순서에 관계없이 낙하 중인 등껍질까지 판정한다.
+    for (int i = 0; i < g_monsters.turtleCount; ++i)
+    {
+        Turtle& turtle = g_monsters.turtles[i];
+        if (turtle.isAlive && !turtle.isDead && turtle.turtleState == SPINNING)
+            HandleSpinningShell(turtle);
     }
 }
+
 void HandleMarioTurtleCollision()
 {
-    for (int i = 0; i < g_monsters.turtleCount && !g_player.mario.isTransforming; i++)
+    Player& player = g_player.mario;
+    for (int i = 0; i < g_monsters.turtleCount && !player.isTransforming; i++)
     {
-        if (!g_monsters.turtles[i].isAlive || g_monsters.turtles[i].isDead) continue;
+        const Turtle& turtle = g_monsters.turtles[i];
+        if (!turtle.isAlive || turtle.isDead) continue;
+        const int left = turtle.x - 10 - static_cast<int>(g_game.cameraX);
+        const int head = turtle.turtleState == NORMAL ? TILE_SIZE : 0;
+        if (HandleStarContact(MON_TURTLE, i, left, turtle.y - head, turtle.width + 20, TILE_SIZE + head)) continue;
 
-        int marioLeft = g_player.mario.x;
-        int marioRight = g_player.mario.x + g_player.mario.width;
-        int marioTop = g_player.mario.y;
-        int marioBottom = g_player.mario.y + g_player.mario.height;
-
-        int turtleLeft = g_monsters.turtles[i].x - 10 - g_game.cameraX;
-        int turtleRight = turtleLeft + g_monsters.turtles[i].width + 20;
-        int turtleTop = g_monsters.turtles[i].y;
-        int turtleBottom = turtleTop + g_monsters.turtles[i].height;
-
-        if (marioBottom >= turtleTop && marioTop < turtleTop &&
-            marioRight > turtleLeft && marioLeft < turtleRight &&
-            g_player.mario.vy > 0)
+        if (player.y + player.height >= turtle.y && player.y < turtle.y &&
+            player.x + player.width > left && player.x < left + turtle.width + 20 && player.vy > 0)
         {
-            PlaySoundBuffer(g_monsters.turtles[i].turtleState == SHELL ? kick_Sound : stomp_Sound);
+            PlaySoundBuffer(turtle.turtleState == SHELL ? kick_Sound : stomp_Sound);
             SendMonsterHit(MON_TURTLE, i, HIT_STOMP);
-            g_player.mario.vy = -10;  // 반동 점프
+            player.vy = -10;
         }
-
-        else if (IsColliding(g_player.mario.x, g_player.mario.y, g_player.mario.width, g_player.mario.height,
-            turtleLeft, g_monsters.turtles[i].y + 20, g_monsters.turtles[i].width, g_monsters.turtles[i].height) &&
-            !g_monsters.turtles[i].isDead &&
-            g_monsters.turtles[i].active)
+        else if (turtle.active && IsColliding(player.x, player.y, player.width, player.height,
+            left, turtle.y + 20, turtle.width, turtle.height))
         {
-            if (g_monsters.turtles[i].turtleState == SPINNING) // 측면 충돌
+            if (turtle.turtleState == SHELL)
             {
-                if(g_monsters.turtles[i].damage) damage_mario();
+                PlaySoundBuffer(kick_Sound);
+                SendMonsterHit(MON_TURTLE, i, HIT_STOMP);
             }
-            else if (g_monsters.turtles[i].turtleState == NORMAL) 
+            else if (turtle.turtleState == NORMAL || turtle.damage)
             {
-                // 스타 파워면 튕겨내기 처리
-                if (g_player.mario.star)
-                {
-                    PlaySoundBuffer(kick_Sound);
-                    SendMonsterHit(MON_TURTLE, i, HIT_STAR);
-                }
-                else
-                {
-                    damage_mario();
-                }
-            }
-            else if (g_monsters.turtles[i].turtleState == SHELL)
-            {
-                if (g_player.mario.star)
-                {
-                    PlaySoundBuffer(kick_Sound);
-                    SendMonsterHit(MON_TURTLE, i, HIT_STAR);
-                }
-                else
-                {
-                    PlaySoundBuffer(kick_Sound);
-                    SendMonsterHit(MON_TURTLE, i, HIT_STOMP);
-                }
+                damage_mario();
             }
         }
     }
@@ -617,7 +585,15 @@ void UpdateAngelTurtles()
     {
         if (!g_monsters.angelTurtles[i].isAlive) continue;
 
-        if (g_monsters.angelTurtles[i].state == FLYING)
+        if (g_monsters.angelTurtles[i].isDead)
+        {
+            AngelTurtle& angel = g_monsters.angelTurtles[i];
+            angel.x += angel.vx;
+            if (angel.vy < 10) ++angel.vy;
+            angel.y += angel.vy;
+            if (angel.y > SCREEN_HEIGHT + TILE_SIZE) angel.isAlive = angel.active = false;
+        }
+        else if (g_monsters.angelTurtles[i].state == FLYING)
         {
             if (g_monsters.angelTurtles[i].goingUp)
                 g_monsters.angelTurtles[i].y -= g_monsters.angelTurtles[i].vy;
@@ -650,17 +626,19 @@ void HandleMarioAngelTurtleCollision()
 
         int marioLeft = g_player.mario.x;
         int marioRight = g_player.mario.x + g_player.mario.width;
-        int marioTop = g_player.mario.y;
         int marioBottom = g_player.mario.y + g_player.mario.height;
 
-        int turtleLeft = g_monsters.angelTurtles[i].x - g_game.cameraX;
-        int turtleRight = turtleLeft + g_monsters.angelTurtles[i].width;
-        int turtleTop = g_monsters.angelTurtles[i].y - TILE_SIZE;
-        int turtleBottom = turtleTop + g_monsters.angelTurtles[i].height;
+        const AngelTurtle& angel = g_monsters.angelTurtles[i];
+        const int turtleLeft = angel.x - static_cast<int>(g_game.cameraX);
+        const int turtleRight = turtleLeft + angel.width;
+        const int turtleTop = angel.y - TILE_SIZE;
+        if (HandleStarContact(MON_ANGEL_TURTLE, i, turtleLeft, turtleTop,
+            g_monsters.angelTurtles[i].width, g_monsters.angelTurtles[i].height)) continue;
 
+        // 빠르게 낙하해도 이번 프레임에 머리를 통과했다면 밟기로 처리한다.
         if (g_player.mario.vy > 0 &&
             marioBottom >= turtleTop &&
-            marioBottom <= turtleTop + 10 &&
+            marioBottom - g_player.mario.vy <= turtleTop + angel.vy &&
             marioRight > turtleLeft &&
             marioLeft < turtleRight) {
 
@@ -832,6 +810,7 @@ bool ApplyBowserHit(HitType type)
     int damage = 0;
     switch (type)
     {
+    case HIT_SHELL:
     case HIT_FIREBALL: damage = 1; break;
     case HIT_TINOFIRE: damage = 5; break;
     case HIT_TINOBITE: damage = 10; break;

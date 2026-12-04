@@ -12,6 +12,23 @@
 
 using namespace Gdiplus;
 
+static HFONT s_coinHUDFont = nullptr;
+
+void InitializeCoinHUDFont()
+{
+    if (s_coinHUDFont) return;
+    s_coinHUDFont = CreateFont(18, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY,
+        DEFAULT_PITCH | FF_SWISS, L"Super Mario Bros. NES");
+}
+
+void ReleaseCoinHUDFont()
+{
+    if (!s_coinHUDFont) return;
+    DeleteObject(s_coinHUDFont);
+    s_coinHUDFont = nullptr;
+}
+
 void DrawLobbyScreen()
 {
     Graphics graphics(g_memDC);
@@ -499,10 +516,10 @@ void Draw()
     else if (g_game.gameState == GAME_OVER && !mario.isDead)
     {
         graphics.DrawImage(g_images.title_dead, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-        Draw_information();
         TCHAR life_print_dead[32], world_dead[32];
         _stprintf_s(world_dead, _T("WORLD %d"), g_game.stage);
-        _stprintf_s(life_print_dead, _T("%d"), mario.life);
+        const int remainingLives = IsMultiplayerGame() ? g_sharedLives : mario.life;
+        _stprintf_s(life_print_dead, _T("%d"), remainingLives);
 
         TextOut(g_memDC, 300, 207, world_dead, lstrlen(world_dead));
         TextOut(g_memDC, 430, 295, life_print_dead, lstrlen(life_print_dead));
@@ -1333,21 +1350,96 @@ static void Draw_fireball()
         for (const auto& pool : remoteShots)
             DrawShotPool(graphics, pool.fireballs, pool.tinoFires, nullptr);
 }
+
+static void DrawLivesHUD(const TCHAR* label, int lives)
+{
+    _stprintf_s(life_print2, _T("%05d"), lives);
+    TextOut(g_memDC, 80, 20, label, lstrlen(label));
+    TextOut(g_memDC, 80, 40, life_print2, lstrlen(life_print2));
+}
+
+static void DrawCoinHUD(int coins, int x, int y, int iconSize, int gap)
+{
+    // 코인 아이콘의 (x, y)를 기준으로 나머지 요소를 배치한다.
+    const int multiplyOffsetX = iconSize + gap;
+    const int countOffsetX = multiplyOffsetX + iconSize + gap;
+
+    Graphics graphics(g_memDC);
+    graphics.SetInterpolationMode(InterpolationModeNearestNeighbor);
+
+    _stprintf_s(coin_print, _T("%02d"), coins);
+
+    // 코인
+    if (g_game.frameMotion < 4)
+    {
+        graphics.DrawImage(g_images.screen_coin_1, x, y, iconSize, iconSize);
+    }
+    else if (g_game.frameMotion == 4 || g_game.frameMotion == 6)
+    {
+        graphics.DrawImage(g_images.screen_coin_2, x, y, iconSize, iconSize);
+    }
+    else if (g_game.frameMotion == 5)
+    {
+        graphics.DrawImage(g_images.screen_coin_3, x, y, iconSize, iconSize);
+    }
+    graphics.DrawImage(g_images.screen_coin_x, x + multiplyOffsetX, y, iconSize, iconSize);
+    TextOut(g_memDC, x + countOffsetX, y, coin_print, lstrlen(coin_print));         // 코인
+}
+
+static void DrawPlayerCoinHUD(int playerIdx, int coins, int x, int y, int iconSize, int gap)
+{
+    constexpr int labelOffsetY = 20;
+    TCHAR playerLabel[8];
+    _stprintf_s(playerLabel, _T("P%d"), playerIdx + 1);
+
+    TextOut(g_memDC, x, y - labelOffsetY, playerLabel, lstrlen(playerLabel));
+    DrawCoinHUD(coins, x, y, iconSize, gap);
+}
+
+static void DrawPlayerHUD(const MarioRenderData& mario)
+{
+    DrawLivesHUD(_T("MARIO"), mario.life);
+    DrawCoinHUD(mario.coin, 260, 40, 25, 5);
+}
+
+static void DrawSharedHUD()
+{
+    DrawLivesHUD(_T("TEAM"), g_sharedLives);
+
+    // TEAM과 WORLD 사이에 세 칸을 두고, 코인 HUD에만 작은 글꼴을 적용한다.
+    constexpr int firstPlayerX = 200;
+    constexpr int playerSpacing = 80;
+    constexpr int coinY = 40;
+    constexpr int iconSize = 16;
+    constexpr int gap = 2;
+
+    HGDIOBJ previousFont = nullptr;
+    if (s_coinHUDFont) previousFont = SelectObject(g_memDC, s_coinHUDFont);
+
+    for (int playerIdx = 0; playerIdx < _countof(g_allPlayers); ++playerIdx)
+    {
+        const int x = firstPlayerX + playerSpacing * playerIdx;
+        DrawPlayerCoinHUD(playerIdx, g_allPlayers[playerIdx].mario.coin, x, coinY, iconSize, gap);
+    }
+
+    if (previousFont && previousFont != HGDI_ERROR)
+        SelectObject(g_memDC, previousFont);
+}
+
 void Draw_information()
 {
     const MarioRenderData mario = BuildMarioRenderData();
-    Graphics graphics(g_memDC);
-    graphics.SetInterpolationMode(InterpolationModeNearestNeighbor);
+    if (IsMultiplayerGame())
+        DrawSharedHUD();
+    else
+        DrawPlayerHUD(mario);
+
     TCHAR cooldown_z[32], cooldown_space[32];
     TCHAR clear_text_1[32];
     TCHAR clear_text_2[32];
 
-    // 타이틀 스크린
-    _stprintf_s(life_print, _T("MARIO"));
-    _stprintf_s(life_print2, _T("%05d"), mario.life);
+
     _stprintf_s(time_print, _T("TIME"));
-    _stprintf_s(time_print2, _T("%03d"), g_game.stage_time);
-    _stprintf_s(coin_print, _T("%02d"), mario.coin);
     _stprintf_s(time_print2, _T("%03d"), g_game.stage_time);
     _stprintf_s(stage_print, _T("WORLD"));
     _stprintf_s(stage_print2, _T("%d"), g_game.stage);
@@ -1356,29 +1448,8 @@ void Draw_information()
     _stprintf_s(clear_text_1, _T("THANK YOU MARIO!"));
     _stprintf_s(clear_text_2, _T("YOUR QUEST IS OVER.!"));
 
-
-    TextOut(g_memDC, 80, 20, life_print, lstrlen(life_print));         // 생명
-    TextOut(g_memDC, 80, 40, life_print2, lstrlen(life_print2));         // 생명
-
     TextOut(g_memDC, 620, 20, time_print, lstrlen(time_print));         // 시간
     TextOut(g_memDC, 640, 40, time_print2, lstrlen(time_print2));         // 시간
-
-
-    // 코인
-    if (g_game.frameMotion < 4)
-    {
-        graphics.DrawImage(g_images.screen_coin_1, 260, 40, 25, 25);
-    }
-    else if (g_game.frameMotion == 4 || g_game.frameMotion == 6)
-    {
-        graphics.DrawImage(g_images.screen_coin_2, 260, 40, 25, 25);
-    }
-    else if (g_game.frameMotion == 5)
-    {
-        graphics.DrawImage(g_images.screen_coin_3, 260, 40, 25, 25);
-    }
-    graphics.DrawImage(g_images.screen_coin_x, 290, 40, 25, 25);
-    TextOut(g_memDC, 320, 40, coin_print, lstrlen(coin_print));         // 코인
 
     TextOut(g_memDC, 440, 20, stage_print, lstrlen(stage_print));         // 월드
     TextOut(g_memDC, 480, 40, stage_print2, lstrlen(stage_print2));

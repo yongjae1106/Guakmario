@@ -17,61 +17,49 @@ static bool ShotHitsBowser(const Shot& shot)
             shot.x, shot.y, shot.width, shot.height);
 }
 
+// 모든 발사체와 몬스터는 월드 좌표를 사용한다. 원격 발사체는 호스트에서만 판정한다.
+static bool HitFireballTarget(int owner, Shot& shot, const Entity& target, MonsterKind kind, int slot)
+{
+    if (!target.isAlive || target.isDead || !IsColliding(target.x, target.y, target.width, target.height,
+        shot.x, shot.y, shot.width, shot.height)) return false;
+
+    if (owner == g_localPlayerIdx)
+    {
+        SendMonsterHit(kind, slot, HIT_FIREBALL, shot.spawnId);
+        // 클라이언트는 응답을 기다리는 동안 같은 불꽃으로 재요청하지 않는다.
+        shot.active = false;
+    }
+    else
+    {
+        HandleMonsterHit(owner, { kind, static_cast<uint8_t>(slot), HIT_FIREBALL, shot.spawnId });
+    }
+    PlaySoundBuffer(kick_Sound);
+    return true;
+}
+
+static void HandlePlayerFireballs(int owner, Shot (&shots)[MAX_SHOT])
+{
+    for (Shot& shot : shots)
+    {
+        if (!shot.active) continue;
+        for (int i = 0; i < g_monsters.monsterCount; ++i)
+            if (HitFireballTarget(owner, shot, g_monsters.monsters[i], MON_NORMAL, i)) break;
+        if (!shot.active) continue;
+        for (int i = 0; i < g_monsters.turtleCount; ++i)
+            if (HitFireballTarget(owner, shot, g_monsters.turtles[i], MON_TURTLE, i)) break;
+        if (!shot.active) continue;
+        for (int i = 0; i < g_monsters.angelTurtleCount; ++i)
+            if (HitFireballTarget(owner, shot, g_monsters.angelTurtles[i], MON_ANGEL_TURTLE, i)) break;
+    }
+}
+
 void HandleFireballHit()
 {
-    for (int i = 0; i < MAX_SHOT; i++)
-    {
-        if (!fireball[i].active) continue;
-
-        int fireballScreenX = fireball[i].x - g_game.cameraX;
-
-        for (int j = 0; j < MAX_MONSTERS; j++)
-        {
-            int monsterScreenX = g_monsters.monsters[j].x - g_game.cameraX;
-            if (!g_monsters.monsters[j].isDead && g_monsters.monsters[j].isAlive && fireball[i].active) // 여러 조건 같이 확인
-            {
-                if (IsColliding(monsterScreenX, g_monsters.monsters[j].y, g_monsters.monsters[j].width, g_monsters.monsters[j].height,
-                    fireballScreenX, fireball[i].y, fireball[i].width, fireball[i].height))
-                {
-                    PlaySoundBuffer(kick_Sound);
-                    SendMonsterHit(MON_NORMAL, j, HIT_FIREBALL, fireball[i].spawnId);
-                    fireball[i].active = false;
-                    break; // 이미 충돌했으면 더 검사 X
-                }
-            }
-        }
-
-        for (int j = 0; j < MAX_TURTLES; j++)
-        {
-            int turtleScreenX = g_monsters.turtles[j].x - g_game.cameraX;
-            if (!g_monsters.turtles[j].isDead && g_monsters.turtles[j].isAlive && fireball[i].active)
-            {
-                if (IsColliding(turtleScreenX, g_monsters.turtles[j].y, g_monsters.turtles[j].width, g_monsters.turtles[j].height,
-                    fireballScreenX, fireball[i].y, fireball[i].width, fireball[i].height))
-                {
-                    PlaySoundBuffer(kick_Sound);
-                    SendMonsterHit(MON_TURTLE, j, HIT_FIREBALL, fireball[i].spawnId);
-                    fireball[i].active = false;
-                    break;
-                }
-            }
-        }
-        for (int j = 0; j < MAX_TURTLES; j++)
-        {
-            int turtleScreenX = g_monsters.angelTurtles[j].x - g_game.cameraX;
-            if (!g_monsters.angelTurtles[j].isDead && g_monsters.angelTurtles[j].isAlive && fireball[i].active)
-            {
-                if (IsColliding(turtleScreenX, g_monsters.angelTurtles[j].y, g_monsters.angelTurtles[j].width, g_monsters.angelTurtles[j].height,
-                    fireballScreenX, fireball[i].y, fireball[i].width, fireball[i].height))
-                {
-                    PlaySoundBuffer(kick_Sound);
-                    SendMonsterHit(MON_ANGEL_TURTLE, j, HIT_FIREBALL, fireball[i].spawnId);
-                    fireball[i].active = false;
-                    break;
-                }
-            }
-        }
-    }
+    HandlePlayerFireballs(g_localPlayerIdx, fireball);
+    if (!IsMultiplayerGame() || !g_net.isHost) return;
+    for (int owner = 0; owner < 3; ++owner)
+        if (owner != g_localPlayerIdx)
+            HandlePlayerFireballs(owner, remoteShots[owner].fireballs);
 }
 void HandleTinoFireHit()
 {
@@ -208,7 +196,7 @@ static int ShotTileAt(int position)
     return position < 0 ? -1 : position / TILE_SIZE;
 }
 
-static void UpdateFireballs(Shot (&shots)[MAX_SHOT])
+static void UpdateFireballs(int owner, Shot (&shots)[MAX_SHOT])
 {
     for (Shot& shot : shots)
     {
@@ -217,7 +205,7 @@ static void UpdateFireballs(Shot (&shots)[MAX_SHOT])
         shot.x += shot.vx;
         if (shot.x < 0 || shot.x >= MAP_WIDTH * TILE_SIZE)
         {
-            shot.active = false;
+            DespawnPlayerFireball(owner, shot);
             continue;
         }
         const int left = ShotTileAt(shot.x);
@@ -226,7 +214,7 @@ static void UpdateFireballs(Shot (&shots)[MAX_SHOT])
             IsSolidShotTile(ShotTileAt(shot.y + shot.height - 1), edge) ||
             IsSolidShotTile(ShotTileAt(shot.y + 30 / 2 - 1), edge))
         {
-            shot.active = false;
+            DespawnPlayerFireball(owner, shot);
             shot.fade = true;
             continue;
         }
@@ -235,7 +223,7 @@ static void UpdateFireballs(Shot (&shots)[MAX_SHOT])
         shot.y += shot.vy;
         if (shot.y >= MAP_HEIGHT * TILE_SIZE)
         {
-            shot.active = false;
+            DespawnPlayerFireball(owner, shot);
             continue;
         }
         const int right = ShotTileAt(shot.x + TILE_SIZE - 1);
@@ -404,12 +392,14 @@ void ApplyFireballDespawn(int owner, uint32_t spawnId)
 
 void UpdateAllShots()
 {
-    UpdateFireballs(fireball);
+    UpdateFireballs(g_localPlayerIdx, fireball);
     UpdateTinoFires(tinofire);
     if (IsMultiplayerGame())
-        for (RemoteShots& pool : remoteShots)
+        for (int owner = 0; owner < 3; ++owner)
         {
-            UpdateFireballs(pool.fireballs);
+            if (owner == g_localPlayerIdx) continue;
+            RemoteShots& pool = remoteShots[owner];
+            UpdateFireballs(owner, pool.fireballs);
             UpdateTinoFires(pool.tinoFires);
         }
     UpdateShot_tinofire_effect();

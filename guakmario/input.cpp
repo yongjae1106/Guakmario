@@ -15,6 +15,7 @@ void HandleGameKeyDown(WPARAM wParam)
 {
     if (g_game.gameState == GAME_OVER || g_game.gameState == GAME_VICTORY || g_game.gameState == GAME_CLEAR) return;
     if (IsMultiplayerInputBlocked()) return;
+    const bool wasPressed = g_player.keyState[wParam];
     g_player.keyState[wParam] = true;
     if (g_player.mario.isTransforming) return;
     g_player.mario.isWalking = true;
@@ -35,7 +36,19 @@ void HandleGameKeyDown(WPARAM wParam)
     }
     case VK_SPACE:
     {
-        if (g_player.mario.form == FORM_TINO)
+        if (g_player.mario.form == FORM_FLOWER)
+        {
+            if (wasPressed || g_game.gameState != GAME_RUNNING) break;
+            const DWORD now = GetTickCount();
+            static DWORD lastShot = now - FLOWER_FIRE_COOLDOWN_MS;
+            if (now - lastShot < FLOWER_FIRE_COOLDOWN_MS) break;
+            lastShot = now;
+            PlaySoundBuffer(fireball_Sound);
+            SpawnFireball(g_player.mario.x + static_cast<int>(g_game.cameraX), g_player.mario.y);
+            g_player.mario.fire_motion = true;
+            g_player.mario.motion_timer = FLOWER_FIRE_MOTION_FRAMES;
+        }
+        else if (g_player.mario.form == FORM_TINO)
         {
             if (g_player.mario.tino_cooldown_space > 0) break;
             if (++g_player.mario.tinoBiteId == 0) ++g_player.mario.tinoBiteId;
@@ -53,32 +66,6 @@ void HandleGameKeyDown(WPARAM wParam)
 void HandleGameKeyUp(WPARAM wParam)
 {
     g_player.keyState[wParam] = false;
-    if (g_player.mario.isTransforming || IsMultiplayerInputBlocked()) return;
-    switch (wParam)
-    {
-    case VK_SPACE:
-    {
-        if (g_player.mario.form == FORM_FLOWER)
-        {
-            static bool flower_delay_bool = false;
-            static DWORD flower_delay;
-            if (!flower_delay_bool)
-            {
-                flower_delay = GetTickCount();
-                flower_delay_bool = true;
-            }
-            if (GetTickCount() - flower_delay >= 50)
-            {
-                PlaySoundBuffer(fireball_Sound);
-                SpawnFireball(g_player.mario.x + g_game.cameraX, g_player.mario.y);
-                g_player.mario.fire_motion = true;
-                g_player.mario.motion_timer = FLOWER_FIRE_MOTION_FRAMES;
-                flower_delay_bool = false;
-            }
-        }
-        break;
-    }
-    }
 }
 
 void HandleGameChar(WPARAM wParam)

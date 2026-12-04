@@ -30,6 +30,7 @@ struct Turtle : Entity
 {
     Direction direction = DIR_LEFT;
     bool damage = false;
+    bool touchingBowser = false; // 회전 중 한 번의 접촉은 한 번만 피해를 준다.
 
     TurtleState turtleState = NORMAL;
     int shellTimer = 0;
