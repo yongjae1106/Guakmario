@@ -80,6 +80,20 @@ static void TestProjectileDamage()
     assert(!ApplyBowserHit(HIT_FIREBALL));
 }
 
+static void TestReusedTinoShot()
+{
+    ResetCombat();
+    Bowser& boss = g_monsters.bowser;
+    for (int i = 0; i <= MAX_SHOT; ++i)
+    {
+        // Only the first and last shots overlap the boss. They share a slot.
+        SpawnTinoFire(i % MAX_SHOT == 0 ? boss.x : 100, boss.y);
+        HandleShotCollisions();
+        HandleShotCollisions();
+        assert(boss.hp == (i == MAX_SHOT ? 90 : 95));
+    }
+}
+
 static void TestPlayerAttacks()
 {
     ResetCombat();
@@ -112,6 +126,7 @@ static void TestPlayerAttacks()
 int main()
 {
     TestProjectileDamage();
+    TestReusedTinoShot();
     TestPlayerAttacks();
     puts("Bowser combat tests passed");
 }
