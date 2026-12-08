@@ -658,6 +658,7 @@ void UpdateGame()
 
     UpdateGameState();
     if (networkGame && g_game.gameStart) UpdateRemoteShots();
+    if (networkGame) UpdateRemotePlayerSmoothing();
 
     // 변신,사망 연출로 상태 갱신이 일찍 끝나도 이번 틱의 결과를 전송
     if (networkGame && g_game.gameStart) NetFlushSend();
@@ -765,5 +766,6 @@ void LoadStage()
         // 로컬 플레이어도 슬롯에 맞는 캐릭터 타입 설정
         g_allPlayers[g_localPlayerIdx].mario.charType = charTypes[g_localPlayerIdx];
     }
+    ResetRemotePlayerSmoothing();
 }
 

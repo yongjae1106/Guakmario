@@ -17,6 +17,14 @@ int        g_sharedLives = PLAYER_INITIAL_LIFE;
 static uint8_t g_clientsLoadingStage = 0;
 
 
+// 매 틱 보내는 작은 패킷이 Nagle 알고리즘에 묶여 몰려 도착하지 않도록 즉시 송신
+static void SetNoDelay(SOCKET s)
+{
+    BOOL on = TRUE;
+    setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char*)&on, sizeof(on));
+}
+
+
 // ============================================================
 //  수신 큐 / 크리티컬 섹션 (A-4, A-5에서 사용)
 // ============================================================
@@ -198,6 +206,7 @@ bool NetInit(bool isHost, const char* hostIp)
         return false;  // 호스트가 없거나 방이 안 열림
     }
 
+    SetNoDelay(s);
     g_net.hostSocket = s;
 
     // 호스트에서 오는 패킷 수신 — 끊기면 EVT_DISCONNECT(param 0)가 큐에 들어옴
@@ -300,6 +309,7 @@ void NetPollAccept()
     // accept 소켓은 listen 소켓의 non-blocking 속성을 상속 → RecvThread용으로 blocking 전환
     u_long blockingMode = 0;
     ioctlsocket(s, FIONBIO, &blockingMode);
+    SetNoDelay(s);
 
     // 빈 슬롯 찾기 (0 또는 1)
     int slot = -1;

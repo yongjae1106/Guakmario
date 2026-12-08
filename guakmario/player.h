@@ -77,3 +77,6 @@ void ResetMario(int life, int coin);
 struct PlayerStateData;
 // Main thread only. Remote x is stored in world coordinates.
 bool ApplyRemotePlayerState(int playerId, const PlayerStateData& state);
+// 다른 플레이어의 그리는 위치만 보정 (판정 좌표는 그대로). 멀티 게임 틱마다 호출.
+void UpdateRemotePlayerSmoothing();
+void ResetRemotePlayerSmoothing();
