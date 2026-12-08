@@ -346,9 +346,9 @@ void HandleMonsterHit(int senderId, const MonsterHitData& hit)
             // 슬롯을 옮겨 다음 스냅샷부터 일반 거북이의 이동, 밟기, 등껍질 규칙을 사용한다.
             Turtle& turtle = g_monsters.turtles[g_monsters.turtleCount++];
             InitWalkingTurtle(turtle, angel.x, angel.y);
-            // 날개를 잃으면 왼쪽으로 튕겨 내려오고 착지한 뒤 걷는 속도로 돌아간다.
-            turtle.vx = -5;
-            turtle.vy = -4;
+            // 날개를 잃으면 그 자리에서 아래로 떨어지고, 착지한 뒤 걷기 시작한다.
+            turtle.vx = 0;
+            turtle.vy = 0;
             turtle.isFalling = true;
             angel.isAlive = angel.active = false;
         } else if (hit.kind == MON_TURTLE) {
