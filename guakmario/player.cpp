@@ -11,6 +11,7 @@
 #include "map.h"
 #include "collision.h"
 #include "config.h"
+#include <cmath>
 
 using namespace Gdiplus;
 
@@ -315,9 +316,107 @@ MarioRenderData BuildMarioRenderData()
     return BuildMarioRenderDataFor(g_localPlayerIdx);
 }
 
+// ── 다른 플레이어 표시 보정 ──
+// 판정은 수신한 p.x/p.y 그대로 쓰고, 그리는 위치만 따로 부드럽게 따라간다.
+struct RemoteSmoothing {
+    bool  valid = false;
+    float drawX = 0, drawY = 0;  // 렌더링 좌표 (월드)
+    float velX = 0, velY = 0;    // 수신 위치로 추정한 틱당 이동량
+    int   lastX = 0, lastY = 0;  // 직전 보정 틱에서 본 수신 위치
+    int   packets = 0;           // 직전 보정 이후 받은 상태 패킷 수
+    int   missedTicks = 0;       // 패킷 없이 지난 틱 수
+};
+static RemoteSmoothing g_remoteSmooth[3];
+
+constexpr int   REMOTE_PREDICT_TICKS = 4;       // 패킷이 끊겨도 이 틱 수까지는 예측 이동
+constexpr float REMOTE_MAX_SPEED     = 30.0f;   // 틱당 추정 속도 상한 (px)
+constexpr float REMOTE_SNAP_DISTANCE = 120.0f;  // 이보다 멀면 보정 없이 바로 이동 (리스폰·스테이지 이동)
+constexpr float REMOTE_BLEND         = 0.35f;   // 틱마다 실제 위치 쪽으로 당기는 비율
+
+static float ClampSpeed(float v)
+{
+    if (v >  REMOTE_MAX_SPEED) return  REMOTE_MAX_SPEED;
+    if (v < -REMOTE_MAX_SPEED) return -REMOTE_MAX_SPEED;
+    return v;
+}
+
+static void SnapRemoteSmoothing(RemoteSmoothing& s, const Player& p)
+{
+    s = {};
+    s.valid = true;
+    s.drawX = (float)p.x;
+    s.drawY = (float)p.y;
+    s.lastX = p.x;
+    s.lastY = p.y;
+}
+
+void ResetRemotePlayerSmoothing()
+{
+    for (auto& s : g_remoteSmooth) s = {};
+}
+
+void UpdateRemotePlayerSmoothing()
+{
+    for (int id = 0; id < 3; id++)
+    {
+        if (id == g_localPlayerIdx) continue;
+        const Player& p = g_allPlayers[id].mario;
+        RemoteSmoothing& s = g_remoteSmooth[id];
+        if (!s.valid) { SnapRemoteSmoothing(s, p); continue; }
+
+        if (s.packets > 0)
+        {
+            // 한 틱에 여러 개가 몰려 와도 패킷 하나 = 송신 측 한 틱
+            s.velX = ClampSpeed((p.x - s.lastX) / (float)s.packets);
+            s.velY = ClampSpeed((p.y - s.lastY) / (float)s.packets);
+            s.lastX = p.x;
+            s.lastY = p.y;
+            s.packets = 0;
+            s.missedTicks = 0;
+        }
+        else if (s.missedTicks <= REMOTE_PREDICT_TICKS)
+        {
+            s.missedTicks++;
+        }
+
+        const bool predicting = s.missedTicks <= REMOTE_PREDICT_TICKS;
+        const int  ahead = predicting ? s.missedTicks : REMOTE_PREDICT_TICKS;
+        const float targetX = p.x + s.velX * ahead;
+        const float targetY = p.y + s.velY * ahead;
+
+        if (fabsf(targetX - s.drawX) > REMOTE_SNAP_DISTANCE || fabsf(targetY - s.drawY) > REMOTE_SNAP_DISTANCE)
+        {
+            SnapRemoteSmoothing(s, p);
+            continue;
+        }
+
+        if (predicting)
+        {
+            s.drawX += s.velX;
+            s.drawY += s.velY;
+        }
+        s.drawX += (targetX - s.drawX) * REMOTE_BLEND;
+        s.drawY += (targetY - s.drawY) * REMOTE_BLEND;
+    }
+}
+
+static MarioRenderData BuildMarioRenderDataRaw(const Player& m);
+
 MarioRenderData BuildMarioRenderDataFor(int idx)
 {
     const Player& m = g_allPlayers[idx].mario;
+    if (idx != g_localPlayerIdx && g_remoteSmooth[idx].valid)
+    {
+        MarioRenderData data = BuildMarioRenderDataRaw(m);
+        data.x = (int)floorf(g_remoteSmooth[idx].drawX + 0.5f);
+        data.y = (int)floorf(g_remoteSmooth[idx].drawY + 0.5f);
+        return data;
+    }
+    return BuildMarioRenderDataRaw(m);
+}
+
+static MarioRenderData BuildMarioRenderDataRaw(const Player& m)
+{
     return {
         m.x, m.y, m.width, m.height, m.direction,
         m.form, m.charType,
@@ -368,5 +467,6 @@ bool ApplyRemotePlayerState(int playerId, const PlayerStateData& state)
     p.tino_fire_motion = (state.flags & FLAG_TINO_FIRE_MOTION) != 0;
     p.isTransforming = (state.flags & FLAG_TRANSFORMING) != 0;
     p.transformTarget = static_cast<MarioForm>(state.transformTarget);
+    g_remoteSmooth[playerId].packets++;
     return true;
 }
