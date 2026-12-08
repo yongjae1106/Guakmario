@@ -26,6 +26,8 @@ RespawnState respawnStates[3];
 constexpr uint8_t ALL_PLAYERS_ARRIVED = 0x07;
 uint8_t arrivedPlayers = 0;
 
+void StopLocalPlayerActions();
+
 void ApplySharedLives(int lives)
 {
     g_sharedLives = lives;
@@ -65,6 +67,7 @@ void ApplyMultiplayerGameOver()
 {
     if (g_game.gameState == GAME_OVER) return;
 
+    StopLocalPlayerActions();
     ApplySharedLives(0);
     g_game.gameState = GAME_OVER;
     g_game.deadStartTime = GetTickCount();
@@ -179,6 +182,7 @@ void LoadMultiplayerStage(int stage)
 
 void BeginMultiplayerStageClear()
 {
+    StopLocalPlayerActions();
     if (g_pBGMBuffer) g_pBGMBuffer->Stop();
     if (g_game.stage == CASTLE_STAGE)
     {
@@ -648,7 +652,9 @@ void UpdateGame()
     if (networkGame)
     {
         NetPollPackets();
-        if (g_net.connectedCount < 3 && (g_game.gameState == GAME_RUNNING || g_game.gameState == GAME_VICTORY))
+        const bool hostDisconnected = !g_net.isHost && g_net.hostSocket == INVALID_SOCKET;
+        if (hostDisconnected || (g_net.connectedCount < 3 &&
+            (g_game.gameState == GAME_RUNNING || g_game.gameState == GAME_VICTORY)))
         {
             FinishMultiplayerMatch();
             return;
