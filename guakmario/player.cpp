@@ -153,6 +153,36 @@ void HandleBlockHit(int row, int col, int hitterId)
     else if (hitterId == g_localPlayerIdx) ++g_player.mario.coin;
 }
 
+static void BounceOnTeammate()
+{
+    Player& player = g_player.mario;
+    if (!IsMultiplayerGame() || !g_game.gameStart || g_game.gameState != GAME_RUNNING ||
+        g_game.multiplayerArrived || player.isDead || player.gameover || player.isTransforming ||
+        player.vy <= 0) return;
+
+    // 원격 플레이어는 월드 좌표로 저장된다. 이번 틱에 발이 통과한 첫 머리만 밟는다.
+    const int worldX = player.x + static_cast<int>(g_game.cameraX);
+    const int feet = player.y + player.height;
+    const int previousFeet = feet - player.vy;
+    const Player* landing = nullptr;
+    for (int id = 0; id < 3; ++id)
+    {
+        if (id == g_localPlayerIdx || !NetIsPlayerConnected(id)) continue;
+        const Player& other = g_allPlayers[id].mario;
+        if (other.isDead || other.gameover || other.isTransforming ||
+            worldX >= other.x + other.width || worldX + player.width <= other.x ||
+            previousFeet > other.y || feet < other.y) continue;
+        if (!landing || other.y < landing->y) landing = &other;
+    }
+    if (!landing) return;
+
+    player.y = landing->y - player.height;
+    player.vy = TEAMMATE_BOUNCE_VY;
+    player.isJumping = true;
+    player.isFlying = true;
+    PlaySoundBuffer(stomp_Sound);
+}
+
 void UpdatePlayer()
 {
     if(g_game.gameState != GAME_VICTORY && g_game.gameState != GAME_CLEAR)
@@ -229,6 +259,8 @@ void UpdatePlayer()
 
     }
 
+
+    BounceOnTeammate();
 
     // 벽 충돌로 보정된 월드 위치를 유지하면서 카메라를 이동한다.
     int worldX = g_player.mario.x + static_cast<int>(g_game.cameraX);
