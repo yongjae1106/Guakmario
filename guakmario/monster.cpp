@@ -686,7 +686,7 @@ void HandleMarioAngelTurtleCollision()
             g_player.mario.vy = -15;
         }
         else if (IsColliding(g_player.mario.x, g_player.mario.y, g_player.mario.width, g_player.mario.height,
-                turtleLeft, g_monsters.angelTurtles[i].y, g_monsters.angelTurtles[i].width, g_monsters.angelTurtles[i].height) &&
+                turtleLeft, turtleTop, angel.width, angel.height) &&  // 스프라이트(y - TILE_SIZE부터)와 같은 위치
                 g_monsters.angelTurtles[i].isAlive)
         {
             if (!g_player.mario.god && !g_player.mario.star) 
