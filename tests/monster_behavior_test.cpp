@@ -41,14 +41,23 @@ static void TestWingLoss()
     HandleMonsterHit(1, stomp);
     assert(!second.isAlive && g_monsters.turtleCount == 2);
 
-    for (int tick = 0; tick < 45; ++tick) UpdateTurtles();
-    for (int i = 0; i < 2; ++i)
+    // Losing its wings, the turtle drops straight down. Stage 2 has a pit under both
+    // angel turtles, so give the first one ground to land on and let the second fall through.
+    const Turtle& lander = g_monsters.turtles[0];
+    const Turtle& faller = g_monsters.turtles[1];
+    const int landColumn = (lander.x + TILE_SIZE / 2) / TILE_SIZE;
+    currentMap[10][landColumn] = 13;
+    const int startX[2] = { lander.x, faller.x };
+    for (int tick = 0; tick < 120 && (lander.isFalling || faller.isAlive); ++tick)
     {
-        const Turtle& turtle = g_monsters.turtles[i];
-        assert(turtle.isAlive && turtle.active && !turtle.isDead && !turtle.isFalling);
-        assert(turtle.turtleState == NORMAL && (turtle.vx == -1 || turtle.vx == 1));
-        assert(turtle.y == (i == 0 ? 10 : 7) * TILE_SIZE);
+        if (lander.isFalling) assert(lander.x == startX[0]);
+        if (faller.isAlive) assert(faller.x == startX[1]);
+        UpdateTurtles();
     }
+    assert(lander.isAlive && lander.active && !lander.isDead && !lander.isFalling);
+    assert(lander.turtleState == NORMAL && lander.vx == -1);
+    assert(lander.y == 9 * TILE_SIZE);
+    assert(!faller.isAlive && !faller.active);
     g_game.isMulti = false;
     const Turtle& walker = g_monsters.turtles[0];
     SendMonsterHit(MON_TURTLE, 0, HIT_STOMP);
